@@ -1,0 +1,50 @@
+name: Build and Push ECS Agent to ECR
+
+# 1. КОГДА запускать:
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "agent/**"                       # авто-сборка только если меняли папку agent/
+      - ".github/workflows/build-agent.yml"
+  workflow_dispatch:                     # даёт кнопку "Run workflow" для ручного запуска на GitHub!
+
+# 2. ПРАВА самого GitHub-раннера (id-token: write обязателен для OIDC!)
+permissions:
+  id-token: write
+  contents: read
+
+# 3. ШАГИ сборки на временной Linux-машине
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256 # твой репо на SHA-256, а actions/checkout@v4 по умолчанию делает git init в SHA-1
+
+    steps:
+      # Шаг А: скачать код твоего репозитория на раннер
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Шаг Б: обменять OIDC-токен GitHub на временные ключи твоей IAM-роли в AWS
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      # Шаг В: залогинить Docker на раннере в твой Amazon ECR
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Шаг Г: собрать Dockerfile из ./agent и отправить в ECR с тегами latest и SHA коммита
+      - name: Build and push Docker image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: local-cloud-bot-agent
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$REGISTRY/$REPOSITORY:latest" -t "$REGISTRY/$REPOSITORY:$IMAGE_TAG" ./agent
+          docker push "$REGISTRY/$REPOSITORY:latest"
+          docker push "$REGISTRY/$REPOSITORY:$IMAGE_TAG"

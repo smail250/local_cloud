@@ -1,0 +1,22 @@
+# Terraform (локальные файлы, state и секретные переменные)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Секреты и локальные артефакты (на будущее для Telethon / .env)
+.env
+*.session
+*.session-journal
